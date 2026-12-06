@@ -4,7 +4,13 @@ An n8n workflow that asks Grok to research currently operating local businesses 
 
 The default search covers all six districts: Belize, Cayo, Orange Walk, Corozal, Stann Creek, and Toledo. The product name, prices, and order size are assumptions you edit in the workflow. A person reviews every row before anyone is contacted. The sheet column `approval_status` is set to `Pending human approval` on every row. Nothing in this workflow sends email, SMS, or a pitch.
 
-This repository publishes the workflow. It does not include a live API response or a list of real leads. The workflow name inside the JSON file is **Lead Generation Engine**.
+This repository publishes the workflow and a screenshot of one successful n8n run. It does not include the raw API response or a spreadsheet of leads. The workflow name inside the JSON file is **Lead Generation Engine**.
+
+## Example run
+
+![n8n canvas after a successful run](docs/images/n8n-run.png)
+
+A real run: Grok returned 20 Belize businesses, validated and saved to Google Sheets (contact details blurred).
 
 ## Flow
 
@@ -181,6 +187,7 @@ This is an open-source workflow for people building with Grok, including applica
 | --- | --- |
 | `workflows/lead-generation-engine.json` | Workflow to import into n8n |
 | `docs/prompt-and-validation.md` | Prompt text and what the Code node does |
+| `docs/images/n8n-run.png` | Screenshot of one successful n8n run, with contact columns blurred |
 | `docs/example-output.md` | Example rows, labeled as fake data |
 | `scripts/validate_workflow.py` | Parses the workflow, scans it for secrets, and rejects the old product wording |
 | `.github/workflows/validate.yml` | Runs that script on push and pull request |
@@ -190,7 +197,7 @@ This is an open-source workflow for people building with Grok, including applica
 
 - Add GitHub topics if they are still empty. A fitting set is `n8n`, `grok`, `xai`, `lead-generation`, `google-sheets`, `belize`.
 - A description that matches this workflow: "n8n workflow that uses Grok to research local businesses across Belize, then checks the answer, estimates a first order in Belize dollars, and saves lead rows to Google Sheets for a person to approve."
-- Add a screenshot only after you have run the workflow yourself. This repo does not include one, and it should not include a sheet full of real contacts.
+- The screenshot in `docs/images/n8n-run.png` is the canvas after one run, with contact columns blurred. Do not commit an unblurred sheet of contacts.
 - Keep API keys, OAuth tokens, and the real spreadsheet id out of git. `.gitignore` ignores `.env` and `n8n/.env`.
 
 ## License
