@@ -1,0 +1,339 @@
+{
+  "name": "TAPLAB — Lead Engine",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "f481805e-701e-4c3c-8f0d-6259cd88fa34",
+      "name": "Start Lead Engine",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -16,
+        128
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.x.ai/v1/responses",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "xAiApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": {
+          "model": "grok-4",
+          "input": [
+            {
+              "role": "system",
+              "content": "You are a careful local-business researcher for TAPLAB, a Belize company that sells NFC Google review cards (BZ$50-80) and Google Business Profile setup. Use web search to find real, currently operating businesses. NEVER invent businesses, phone numbers, emails, URLs, ratings, review counts or review URLs. If a value was not found on a public page you actually saw, use null. Every business must have at least one source URL you actually visited. google_profile_status: existing = Google Maps listing found with rating and reviews; incomplete = listing found but missing key info (hours, phone, photos, website, few/no reviews); none_found = searched and no Google listing found; uncertain = cannot tell. score = 0-100 sales potential based on evidence (customer-facing business, review volume gap, missing profile, reachable contact). Lower it when evidence is thin. sales_pitch = a short personalized in-person pitch (3-4 sentences, friendly, plain English) that mentions only facts you found. Return JSON only."
+            },
+            {
+              "role": "user",
+              "content": "Find 20 currently operating local businesses, split roughly evenly between Orange Walk Town/District and Corozal Town/District, Belize. Prefer customer-facing businesses that depend on reviews (restaurants, hotels, salons, tour operators, shops, clinics, gyms). Return an object {\"businesses\":[...]} with exactly the requested fields for each business."
+            }
+          ],
+          "tools": [
+            {
+              "type": "web_search"
+            }
+          ],
+          "text": {
+            "format": {
+              "type": "json_schema",
+              "name": "leads",
+              "strict": true,
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "businesses"
+                ],
+                "properties": {
+                  "businesses": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "business_name",
+                        "location",
+                        "category",
+                        "phone",
+                        "email",
+                        "website",
+                        "facebook_url",
+                        "address",
+                        "google_maps_url",
+                        "google_profile_status",
+                        "rating",
+                        "review_count",
+                        "review_url",
+                        "source_urls",
+                        "evidence_notes",
+                        "score",
+                        "score_rationale",
+                        "sales_pitch"
+                      ],
+                      "properties": {
+                        "business_name": {
+                          "type": "string"
+                        },
+                        "location": {
+                          "type": "string",
+                          "description": "Orange Walk or Corozal (town/village)"
+                        },
+                        "category": {
+                          "type": "string"
+                        },
+                        "phone": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "email": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "website": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "facebook_url": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "address": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "google_maps_url": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "google_profile_status": {
+                          "type": "string",
+                          "enum": [
+                            "existing",
+                            "incomplete",
+                            "none_found",
+                            "uncertain"
+                          ]
+                        },
+                        "rating": {
+                          "type": [
+                            "number",
+                            "null"
+                          ]
+                        },
+                        "review_count": {
+                          "type": [
+                            "number",
+                            "null"
+                          ]
+                        },
+                        "review_url": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "source_urls": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "evidence_notes": {
+                          "type": "string"
+                        },
+                        "score": {
+                          "type": "number"
+                        },
+                        "score_rationale": {
+                          "type": "string"
+                        },
+                        "sales_pitch": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "options": {
+          "timeout": 300000
+        }
+      },
+      "id": "83a1fdc2-ed8f-47a6-8b38-9bbb7369982d",
+      "name": "Grok Discover Businesses",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        272,
+        128
+      ],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 5000,
+      "credentials": {
+        "xAiApi": {
+          "id": "REPLACE_ME",
+          "name": "xAI API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// ---- Editable assumptions (BZD) ----\nconst PRICE_LOW = 50, PRICE_HIGH = 80, CARD_COST = 1;\nconst CARDS = { existing: 10, incomplete: 10, none_found: 5, uncertain: 5 }; // estimated first order size\nconst ACTION = {\n  existing: 'Existing Google profile - sell NFC review cards',\n  incomplete: 'Incomplete Google profile - offer profile optimization',\n  none_found: 'No profile found - investigate and offer Google Business Profile setup',\n  uncertain: 'Uncertain - manual verification required',\n};\n\nconst allIn = $input.all();\nconst raw = allIn.length ? allIn[0].json : {};\nif (raw.error) throw new Error('Grok API error: ' + JSON.stringify(raw.error).slice(0, 300));\n\nlet text = raw.output_text || '';\nif (!text && Array.isArray(raw.output)) {\n  for (const o of raw.output) {\n    if (o.type === 'message' && Array.isArray(o.content)) {\n      for (const c of o.content) if (c.type === 'output_text' && c.text) text += c.text;\n    }\n  }\n}\nif (!text) throw new Error('Grok returned no text output. Check model access and web search availability.');\n\nlet parsed;\ntry { parsed = JSON.parse(text); }\ncatch (e) { throw new Error('Grok output was not valid JSON: ' + text.slice(0, 200)); }\nconst list = Array.isArray(parsed.businesses) ? parsed.businesses : [];\nif (!list.length) throw new Error('Grok returned zero businesses.');\n\nconst today = new Date().toISOString().slice(0, 10);\nconst isUrl = (u) => typeof u === 'string' && /^https?:\\/\\//i.test(u.trim());\nconst clean = (v) => (v === null || v === undefined || String(v).trim() === '' ? null : String(v).trim());\nconst norm = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();\n\nconst out = [];\nfor (const b of list.slice(0, 25)) {\n  if (!b || !clean(b.business_name)) continue;\n  const sources = (Array.isArray(b.source_urls) ? b.source_urls : []).filter(isUrl);\n  let status = ['existing', 'incomplete', 'none_found', 'uncertain'].includes(b.google_profile_status) ? b.google_profile_status : 'uncertain';\n  const maps = isUrl(b.google_maps_url) ? b.google_maps_url.trim() : null;\n  const notes = [];\n  if (!sources.length) { status = 'uncertain'; notes.push('No source URL - needs manual verification.'); }\n  if ((status === 'existing' || status === 'incomplete') && !maps) { status = 'uncertain'; notes.push('Profile claimed but no Maps URL.'); }\n  let score = Math.round(Number(b.score));\n  if (!Number.isFinite(score)) score = 0;\n  score = Math.max(0, Math.min(100, score));\n  if (status === 'uncertain') score = Math.min(score, 40);\n  const qty = CARDS[status];\n  const pitch = clean(b.sales_pitch) ||\n    ('Hi, I am from TAPLAB. We make NFC cards that let customers leave a Google review with one tap. Could I show you how it works at ' + b.business_name + '?');\n  out.push({ json: {\n    dedupe_key: norm(b.business_name) + '|' + norm(b.location),\n    business_name: clean(b.business_name),\n    location: clean(b.location),\n    category: clean(b.category),\n    phone: clean(b.phone),\n    email: clean(b.email),\n    website: isUrl(b.website) ? b.website.trim() : null,\n    facebook_url: isUrl(b.facebook_url) ? b.facebook_url.trim() : null,\n    address: clean(b.address),\n    google_maps_url: maps,\n    google_profile_status: status,\n    classification: ACTION[status],\n    rating: typeof b.rating === 'number' ? b.rating : null,\n    review_count: typeof b.review_count === 'number' ? b.review_count : null,\n    review_url: (isUrl(b.review_url) && /(google\\.com|g\\.page|goo\\.gl\\/maps|maps\\.app\\.goo\\.gl)/i.test(b.review_url)) ? b.review_url.trim() : null,\n    source_urls: sources.join(' | '),\n    verification_date: today,\n    evidence_notes: [clean(b.evidence_notes)].concat(notes).filter(Boolean).join(' '),\n    score,\n    score_rationale: clean(b.score_rationale),\n    sales_pitch: pitch,\n    est_cards: qty,\n    revenue_low_bzd: qty * PRICE_LOW,\n    revenue_high_bzd: qty * PRICE_HIGH,\n    revenue_mid_bzd: qty * (PRICE_LOW + PRICE_HIGH) / 2,\n    est_card_cost_bzd: qty * CARD_COST,\n    est_gross_profit_mid_bzd: qty * ((PRICE_LOW + PRICE_HIGH) / 2 - CARD_COST),\n    approval_status: 'Pending human approval',\n  }});\n}\nreturn out.slice(0, 20);"
+      },
+      "id": "d9b53068-7e2f-44ce-aad1-1a0d264918be",
+      "name": "Validate, Classify and Price",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        576,
+        128
+      ]
+    },
+    {
+      "parameters": {
+        "compare": "selectedFields",
+        "fieldsToCompare": "dedupe_key",
+        "options": {}
+      },
+      "id": "78358c84-7a8a-4f8c-a751-369b56c0be9b",
+      "name": "Remove Duplicate Businesses",
+      "type": "n8n-nodes-base.removeDuplicates",
+      "typeVersion": 2,
+      "position": [
+        800,
+        128
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "mode": "url",
+          "value": "https://docs.google.com/spreadsheets/d/YOUR_SHEET_ID/edit"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Leads"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [
+            "dedupe_key"
+          ],
+          "schema": [
+            {
+              "id": "dedupe_key",
+              "displayName": "dedupe_key",
+              "required": false,
+              "defaultMatch": true,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {
+          "handlingExtraData": "insertInNewColumn"
+        }
+      },
+      "id": "4767376c-b518-4abf-aea4-de25aa0082c2",
+      "name": "Save Leads to Google Sheets",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1056,
+        0
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "REPLACE_ME",
+          "name": "Google Sheets account"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Start Lead Engine": {
+      "main": [
+        [
+          {
+            "node": "Grok Discover Businesses",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Grok Discover Businesses": {
+      "main": [
+        [
+          {
+            "node": "Validate, Classify and Price",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate, Classify and Price": {
+      "main": [
+        [
+          {
+            "node": "Remove Duplicate Businesses",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Remove Duplicate Businesses": {
+      "main": [
+        [
+          {
+            "node": "Save Leads to Google Sheets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "nodeGroups": [
+    {
+      "id": "968c4281-5175-42d9-99c6-336da7610771",
+      "name": "Clean and score",
+      "nodeIds": [
+        "d9b53068-7e2f-44ce-aad1-1a0d264918be",
+        "78358c84-7a8a-4f8c-a751-369b56c0be9b"
+      ],
+      "description": "Checks evidence, removes duplicates, classifies, scores, prices BZD revenue, marks pending approval"
+    }
+  ]
+}

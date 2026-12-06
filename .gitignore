@@ -1,0 +1,21 @@
+# n8n local secrets and data
+n8n/.env
+n8n/.n8n/
+
+# Local env files. .env.example is the committed template.
+.env
+.env.*
+!.env.example
+
+# Keys and certificates
+*.pem
+*.key
+
+# Python and Node
+__pycache__/
+.venv/
+node_modules/
+
+# OS and editor
+.DS_Store
+*.swp
