@@ -1,6 +1,6 @@
 # Prompt and validation
 
-This page describes the **Grok Discover Businesses** and **Validate, Classify and Price** nodes in [workflows/taplab-lead-engine.json](../workflows/taplab-lead-engine.json). Quotations are the text in that file.
+This page describes the **Grok Discover Businesses** and **Validate, Classify and Price** nodes in [workflows/lead-generation-engine.json](../workflows/lead-generation-engine.json). Quotations are the text in that file.
 
 ## Request
 
@@ -20,13 +20,13 @@ The node does not put an API key in the JSON body. n8n attaches the xAI credenti
 
 ### System message
 
-> You are a careful local-business researcher for TAPLAB, a Belize company that sells NFC Google review cards (BZ$50-80) and Google Business Profile setup. Use web search to find real, currently operating businesses. NEVER invent businesses, phone numbers, emails, URLs, ratings, review counts or review URLs. If a value was not found on a public page you actually saw, use null. Every business must have at least one source URL you actually visited. google_profile_status: existing = Google Maps listing found with rating and reviews; incomplete = listing found but missing key info (hours, phone, photos, website, few/no reviews); none_found = searched and no Google listing found; uncertain = cannot tell. score = 0-100 sales potential based on evidence (customer-facing business, review volume gap, missing profile, reachable contact). Lower it when evidence is thin. sales_pitch = a short personalized in-person pitch (3-4 sentences, friendly, plain English) that mentions only facts you found. Return JSON only.
-
-The prompt names NFC Google review cards at BZ$50–80 and Google Business Profile setup. It does not mention review stands.
+> You are a careful local-business researcher. Use web search to find real, currently operating businesses. NEVER invent businesses, phone numbers, emails, URLs, ratings, review counts or review URLs. If a value was not found on a public page you actually saw, use null. Every business must have at least one source URL you actually visited. google_profile_status: existing = Google Maps listing found with rating and reviews; incomplete = listing found but missing key info (hours, phone, photos, website, few/no reviews); none_found = searched and no Google listing found; uncertain = cannot tell. score = 0-100 sales potential based on evidence (customer-facing business, review volume gap, missing profile, reachable contact). Lower it when evidence is thin. sales_pitch = a short personalized in-person pitch (3-4 sentences, friendly, plain English) that mentions only facts you found. You may name the offer given in the user message. Do not invent a price, a package size, or claims about what the offer does. Return JSON only.
 
 ### User message
 
-> Find 20 currently operating local businesses, split roughly evenly between Orange Walk Town/District and Corozal Town/District, Belize. Prefer customer-facing businesses that depend on reviews (restaurants, hotels, salons, tour operators, shops, clinics, gyms). Return an object {"businesses":[...]} with exactly the requested fields for each business.
+> Find 20 currently operating local businesses across Belize, covering all six districts: Belize, Cayo, Orange Walk, Corozal, Stann Creek, and Toledo. Spread the list across the districts rather than concentrating on one. Prefer customer-facing businesses (restaurants, hotels, salons, tour operators, shops, clinics, gyms). The offer you may mention by name only is "Local business offer". Return an object {"businesses":[...]} with exactly the requested fields for each business.
+
+The count (`Find 20`), the district list, the category list, and the offer name are the sentences to edit when you change scope. The Code node has its own `REQUESTED_COUNT` and `PRODUCT_NAME`. The code does not read this message, so edit both places.
 
 ### Fields the schema requires on each business
 
@@ -34,7 +34,7 @@ The prompt names NFC Google review cards at BZ$50–80 and Google Business Profi
 
 `google_profile_status` is an enum: `existing`, `incomplete`, `none_found`, `uncertain`.
 
-`phone`, `email`, `website`, `facebook_url`, `address`, `google_maps_url`, `rating`, `review_count`, and `review_url` allow null. `source_urls` is an array of strings. The schema hint on `location` is `Orange Walk or Corozal (town/village)`. That hint is not a hard enum. `location` is a string.
+`phone`, `email`, `website`, `facebook_url`, `address`, `google_maps_url`, `rating`, `review_count`, and `review_url` allow null. `source_urls` is an array of strings. The schema hint on `location` is `Town or village and district in Belize (Belize, Cayo, Orange Walk, Corozal, Stann Creek, or Toledo)`. That hint is not a hard enum. `location` is a string.
 
 ## How the code reads the response
 
@@ -47,7 +47,7 @@ The Code node uses the first input item only.
 5. It parses the text with `JSON.parse`. On failure it throws `Grok output was not valid JSON:` plus the first 200 characters.
 6. It expects `businesses` to be a non-empty array. Otherwise it throws `Grok returned zero businesses.`
 
-It then looks at the first 25 businesses and returns at most 20 rows. A business with no name is skipped. If every item in those 25 lacks a name, the node returns an empty list. That case does not throw.
+It then looks at the first `REQUESTED_COUNT + 5` businesses (25 when the constant is 20) and returns at most `REQUESTED_COUNT` rows. A business with no name is skipped. If every item in that slice lacks a name, the node returns an empty list. That case does not throw.
 
 ## Checks on each business
 
@@ -74,38 +74,43 @@ Other fields:
 - `verification_date` is today's UTC date in `YYYY-MM-DD` from the clock on the n8n machine.
 - `sales_pitch` uses the trimmed model text. If that is empty, the fallback is:
 
-  `Hi, I am from TAPLAB. We make NFC cards that let customers leave a Google review with one tap. Could I show you how it works at <business name>?`
+  `Hi. I would like to talk about <PRODUCT_NAME> at <business name>. Could I stop by for a few minutes?`
 
-  The fallback inserts the original `business_name` value from the model. It is a single request. The prompt had asked the model for 3–4 sentences.
+  The fallback inserts the `PRODUCT_NAME` constant and the original `business_name` value from the model. It is a single request. The prompt had asked the model for 3–4 sentences.
 
-## Classification and price
+## Classification and the order estimate
 
-The code sets `classification` from the status after the checks:
+The code sets `classification` from the status after the checks. `product_name` is the constant `PRODUCT_NAME` on every row. `est_units` comes from `ORDER_QTY`:
 
-| Status | `classification` | `est_cards` |
+| Status | `classification` | `est_units` with the shipped `ORDER_QTY` |
 | --- | --- | ---: |
-| `existing` | Existing Google profile - sell NFC review cards | 10 |
-| `incomplete` | Incomplete Google profile - offer profile optimization | 10 |
-| `none_found` | No profile found - investigate and offer Google Business Profile setup | 5 |
+| `existing` | Existing Google profile | 10 |
+| `incomplete` | Incomplete Google profile | 10 |
+| `none_found` | No Google profile found | 5 |
 | `uncertain` | Uncertain - manual verification required | 5 |
 
-Constants at the top of the node, labeled there as BZD:
+Constants at the top of the node. The comment there labels the money as BZD:
 
 ```javascript
-const PRICE_LOW = 50, PRICE_HIGH = 80, CARD_COST = 1;
+const PRODUCT_NAME = 'Local business offer';
+const PRICE_LOW = 50, PRICE_HIGH = 80, UNIT_COST = 1;
+const ORDER_QTY = { existing: 10, incomplete: 10, none_found: 5, uncertain: 5 };
+const REQUESTED_COUNT = 20;
 ```
 
 | Output field | Formula |
 | --- | --- |
-| `revenue_low_bzd` | `est_cards * 50` |
-| `revenue_high_bzd` | `est_cards * 80` |
-| `revenue_mid_bzd` | `est_cards * (50 + 80) / 2` |
-| `est_card_cost_bzd` | `est_cards * 1` |
-| `est_gross_profit_mid_bzd` | `est_cards * ((50 + 80) / 2 - 1)` |
+| `revenue_low_bzd` | `est_units * PRICE_LOW` |
+| `revenue_high_bzd` | `est_units * PRICE_HIGH` |
+| `revenue_mid_bzd` | `est_units * (PRICE_LOW + PRICE_HIGH) / 2` |
+| `est_order_cost_bzd` | `est_units * UNIT_COST` |
+| `est_gross_profit_mid_bzd` | `est_units * ((PRICE_LOW + PRICE_HIGH) / 2 - UNIT_COST)` |
 
-`approval_status` is the string `Pending human approval` on every row. No later node reads that column.
+With the shipped numbers, a 10-unit row is BZ$500 / BZ$800 / BZ$650, order cost BZ$10, mid gross profit BZ$640. A 5-unit row is BZ$250 / BZ$400 / BZ$325, order cost BZ$5, mid gross profit BZ$320.
 
-Worked example of the status override, using the rules above and no real business: a model row with status `existing`, score 90, and no Maps URL becomes status `uncertain`, score 40, `est_cards` 5, classification `Uncertain - manual verification required`, and the evidence note gains `Profile claimed but no Maps URL.`
+`approval_status` is the string `Pending human approval` on every row. No later node reads that column. The workflow does not send the pitch.
+
+Worked example of the status override, using the rules above and no real business: a model row with status `existing`, score 90, and no Maps URL becomes status `uncertain`, score 40, `est_units` 5, classification `Uncertain - manual verification required`, and the evidence note gains `Profile claimed but no Maps URL.`
 
 ## What happens after the code node
 

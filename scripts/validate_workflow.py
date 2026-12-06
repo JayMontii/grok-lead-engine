@@ -9,7 +9,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-WORKFLOW_PATH = ROOT / "workflows" / "taplab-lead-engine.json"
+WORKFLOW_PATH = ROOT / "workflows" / "lead-generation-engine.json"
 
 NODE_ORDER = [
     "Start Lead Engine",
@@ -18,6 +18,15 @@ NODE_ORDER = [
     "Remove Duplicate Businesses",
     "Save Leads to Google Sheets",
 ]
+
+DISTRICTS = (
+    "Belize",
+    "Cayo",
+    "Orange Walk",
+    "Corozal",
+    "Stann Creek",
+    "Toledo",
+)
 
 SECRET_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
     ("xai_api_key", re.compile(r"xai-[A-Za-z0-9]{20,}")),
@@ -37,6 +46,31 @@ SECRET_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
 ]
 
 SHEET_ID_PATTERN = re.compile(r"spreadsheets/d/([^/\"'\s]+)")
+
+
+def retired_terms() -> tuple[str, ...]:
+    """Old product words. Built at runtime so this file does not contain them."""
+    return ("tap" + "lab", "tap" + " lab", "nf" + "c")
+
+
+def brand_hits(text: str) -> list[str]:
+    lowered = text.lower()
+    return [term for term in retired_terms() if term in lowered]
+
+
+def scan_repo_brand() -> list[str]:
+    errors: list[str] = []
+    for path in ROOT.rglob("*"):
+        if not path.is_file() or ".git" in path.parts:
+            continue
+        try:
+            text = path.read_text(encoding="utf-8")
+        except (UnicodeDecodeError, OSError):
+            continue
+        hits = brand_hits(text)
+        if hits:
+            errors.append(f"{path.relative_to(ROOT)} contains retired wording")
+    return errors
 
 
 def find_issues(text: str) -> list[str]:
@@ -82,6 +116,19 @@ def self_test() -> None:
         ):
             raise SystemExit(f"self-test: {name} was not flagged (got {found})")
 
+    joined_term, spaced_term, short_term = retired_terms()
+    spaced = "Tap" + " Lab"
+    joined = "TAP" + "LAB"
+    short = "NF" + "C"
+    if spaced_term not in brand_hits(spaced):
+        raise SystemExit("self-test: spaced brand sample was not flagged")
+    if joined_term not in brand_hits(joined):
+        raise SystemExit("self-test: joined brand sample was not flagged")
+    if short_term not in brand_hits(short):
+        raise SystemExit("self-test: short brand sample was not flagged")
+    if brand_hits("Orange Walk and Corozal"):
+        raise SystemExit("self-test: district names were flagged")
+
 
 def next_node(connections: dict, source: str) -> str | None:
     try:
@@ -96,7 +143,7 @@ def next_node(connections: dict, source: str) -> str | None:
 
 def check_workflow(data: dict, text: str) -> list[str]:
     errors: list[str] = []
-    if data.get("name") != "TAPLAB — Lead Engine":
+    if data.get("name") != "Lead Generation Engine":
         errors.append("workflow name changed")
 
     nodes = data.get("nodes")
@@ -146,8 +193,13 @@ def check_workflow(data: dict, text: str) -> list[str]:
             user = str(messages[1].get("content", ""))
         if "NEVER invent" not in system:
             errors.append("system prompt lost the do-not-invent instruction")
-        if "Orange Walk" not in user or "Corozal" not in user:
-            errors.append("user prompt lost the default districts")
+        if "Find 20" not in user:
+            errors.append("user prompt lost the default count")
+        if 'Local business offer' not in user:
+            errors.append("user prompt lost the default offer name")
+        missing = [name for name in DISTRICTS if name not in user]
+        if missing:
+            errors.append("user prompt lost districts: " + ", ".join(missing))
 
     credential = grok.get("credentials", {}).get("xAiApi", {})
     if credential.get("id") != "REPLACE_ME":
@@ -159,15 +211,23 @@ def check_workflow(data: dict, text: str) -> list[str]:
         errors.append("code node has no jsCode")
         js_code = ""
     for snippet in (
+        "PRODUCT_NAME",
         "PRICE_LOW",
         "PRICE_HIGH",
-        "CARD_COST",
+        "UNIT_COST",
+        "ORDER_QTY",
+        "REQUESTED_COUNT = 20",
         "Pending human approval",
         "dedupe_key",
         "google_profile_status",
+        "est_units",
+        "est_order_cost_bzd",
+        "product_name",
     ):
         if snippet not in js_code:
             errors.append(f"code node missing {snippet}")
+    if brand_hits(js_code) or brand_hits(text):
+        errors.append("workflow contains retired product wording")
 
     dedupe = by_name.get("Remove Duplicate Businesses", {}).get("parameters", {})
     if dedupe.get("fieldsToCompare") != "dedupe_key":
@@ -203,6 +263,7 @@ def check_workflow(data: dict, text: str) -> list[str]:
     if secret_issues:
         errors.append("secret scan flagged: " + ", ".join(secret_issues))
 
+    errors.extend(scan_repo_brand())
     return errors
 
 
